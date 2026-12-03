@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from collections import defaultdict
@@ -174,13 +175,60 @@ def to_markdown(findings: list[Finding], total_lines: int, events: list[Event], 
     return "\n".join(out) + "\n"
 
 
-def print_table(findings: list[Finding]) -> None:
-    if not findings:
-        print("No suspicious activity found.")
-        return
-    print(f"{'SEVERITY':<9} {'MITRE':<10} {'IP':<16} RULE / DETAIL")
+COLORS = {"CRITICAL": "\033[97;41m", "HIGH": "\033[30;43m", "MEDIUM": "\033[30;46m", "LOW": "\033[30;47m"}
+RESET, BOLD, DIM, CYAN, GREEN, RED = "\033[0m", "\033[1m", "\033[2m", "\033[96m", "\033[92m", "\033[91m"
+BANNER = """
+  ╭──────────────────────────────────────────────────────╮
+  │   ◆  L O G - S E N T I N E L                         │
+  │      SSH threat hunter  ·  mapped to MITRE ATT&CK    │
+  ╰──────────────────────────────────────────────────────╯"""
+
+
+def paint(text: str, code: str, on: bool) -> str:
+    return f"{code}{text}{RESET}" if on else text
+
+
+def hourly_failures(events: list[Event]) -> list[int]:
+    """Failed logins per hour, from the first event to the last."""
+    if not events:
+        return []
+    start = min(e.ts for e in events).replace(minute=0, second=0)
+    hours = int((max(e.ts for e in events) - start).total_seconds() // 3600) + 1
+    buckets = [0] * hours
+    for e in events:
+        if e.kind in ("failed", "invalid"):
+            buckets[int((e.ts - start).total_seconds() // 3600)] += 1
+    return buckets
+
+
+def sparkline(values: list[int]) -> str:
+    ticks = " ▁▂▃▄▅▆▇█"
+    top = max(values) or 1
+    return "".join(ticks[min(8, round(v / top * 8))] if v else "·" for v in values)
+
+
+def print_dashboard(findings: list[Finding], events: list[Event], total: int, color: bool) -> None:
+    print(paint(BANNER, CYAN, color) + "\n")
+    ips = {e.ip for e in events}
+    print(f"  Scanned {paint(f'{total:,}', BOLD, color)} lines · "
+          f"{paint(f'{len(events):,}', BOLD, color)} SSH auth events · {paint(str(len(ips)), BOLD, color)} source IPs\n")
+
+    counts = {s: sum(f.severity == s for f in findings) for s in COLORS}
+    badges = "  ".join(paint(f" {n} {s} ", COLORS[s], color) for s, n in counts.items() if n)
+    print(f"  {badges or paint('✔ No suspicious activity found', GREEN, color)}\n")
+
+    spark = sparkline(hourly_failures(events))
+    print(f"  {paint('Failed logins per hour', DIM, color)}")
+    print(f"  {paint(spark, RED, color)}")
+    print(f"  {paint('└' + '─' * (len(spark) - 2) + '┘', DIM, color)}  {len(spark)}h\n")
+
     for f in findings:
-        print(f"{f.severity:<9} {f.mitre:<10} {f.ip:<16} {f.rule}: {f.detail}")
+        print(f"  {paint(f' {f.severity:<8} ', COLORS[f.severity], color)} "
+              f"{paint(f'{f.mitre:<10}', CYAN, color)} {paint(f'{f.ip:<15}', BOLD, color)} {f.rule}")
+        print(f"  {' ' * 11}{paint('↳ ' + f.detail, DIM, color)}")
+    if any(f.severity == "CRITICAL" for f in findings):
+        print(f"\n  {paint('⚠  Possible breach: disable the affected account and rotate its credentials now.', RED + BOLD, color)}")
+    print()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -191,12 +239,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--window", type=int, default=5, help="brute-force time window in minutes")
     ap.add_argument("--json", help="write findings as JSON to this path")
     ap.add_argument("--report", help="write a Markdown incident report to this path")
+    ap.add_argument("--html", help="write an interactive HTML dashboard to this path")
+    ap.add_argument("--no-color", action="store_true", help="plain output (no ANSI colours)")
     args = ap.parse_args(argv)
+
+    if os.name == "nt":
+        os.system("")  # turns on ANSI colour support in the Windows console
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except AttributeError:
+        pass
 
     events, total = parse_file(args.logfile, args.year)
     findings = detect(events, threshold=args.threshold, window_min=args.window)
-    print(f"Scanned {total:,} lines, {len(events):,} SSH auth events, {len({e.ip for e in events})} unique IPs\n")
-    print_table(findings)
+    print_dashboard(findings, events, total, color=not args.no_color)
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
@@ -204,6 +260,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         with open(args.report, "w", encoding="utf-8") as fh:
             fh.write(to_markdown(findings, total, events, args.logfile))
+    if args.html:
+        from dashboard import render_html
+        with open(args.html, "w", encoding="utf-8") as fh:
+            fh.write(render_html(findings, events, total, args.logfile, hourly_failures(events)))
+        print(f"  Dashboard written to {args.html}. Open it in your browser.\n")
     return 1 if findings else 0
 
 
