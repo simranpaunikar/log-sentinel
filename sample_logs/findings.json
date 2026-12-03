@@ -1,0 +1,75 @@
+[
+  {
+    "rule": "Successful login after brute force",
+    "mitre": "T1078",
+    "severity": "CRITICAL",
+    "ip": "192.0.2.77",
+    "first_seen": "2026-12-01 22:05:06",
+    "last_seen": "2026-12-01 22:07:01",
+    "detail": "'backup' logged in after 25 failures from the same IP",
+    "users": [
+      "backup"
+    ]
+  },
+  {
+    "rule": "SSH brute force",
+    "mitre": "T1110.001",
+    "severity": "HIGH",
+    "ip": "192.0.2.77",
+    "first_seen": "2026-12-01 22:05:06",
+    "last_seen": "2026-12-01 22:06:56",
+    "detail": "25 failed logins; >= 10 within 5 min",
+    "users": [
+      "backup"
+    ]
+  },
+  {
+    "rule": "Password spraying",
+    "mitre": "T1110.003",
+    "severity": "HIGH",
+    "ip": "198.51.100.23",
+    "first_seen": "2026-12-01 09:40:45",
+    "last_seen": "2026-12-01 09:49:48",
+    "detail": "failed logins against 8 different accounts",
+    "users": [
+      "admin",
+      "ftp",
+      "guest",
+      "oracle",
+      "postgres",
+      "support",
+      "test",
+      "ubuntu"
+    ]
+  },
+  {
+    "rule": "SSH brute force",
+    "mitre": "T1110.001",
+    "severity": "HIGH",
+    "ip": "203.0.113.45",
+    "first_seen": "2026-12-01 03:12:03",
+    "last_seen": "2026-12-01 03:14:29",
+    "detail": "60 failed logins; >= 10 within 5 min",
+    "users": [
+      "root"
+    ]
+  },
+  {
+    "rule": "Username enumeration",
+    "mitre": "T1087",
+    "severity": "MEDIUM",
+    "ip": "203.0.113.99",
+    "first_seen": "2026-12-02 06:00:08",
+    "last_seen": "2026-12-02 06:01:17",
+    "detail": "probed 7 non-existent usernames",
+    "users": [
+      "alice",
+      "bob",
+      "git",
+      "hadoop",
+      "jenkins",
+      "minecraft",
+      "pi"
+    ]
+  }
+]
